@@ -279,14 +279,7 @@ impl Drop for StreamInner {
                 self.capturer.retained(),
                 self.delegate.retained(),
             ));
-            self.sc_stream.stop_with_ch(move |error| {
-                if let Some(error) = error {
-                    use std::io::Write;
-                    let _ = writeln!(
-                        std::io::stderr().lock(),
-                        "Failed to stop ScreenCaptureKit audio capture: {error}"
-                    );
-                }
+            self.sc_stream.stop_with_ch(move |_| {
                 drop(keep_alive.take());
             });
         }
