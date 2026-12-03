@@ -239,9 +239,9 @@ impl Device {
             })?;
 
         Ok(Stream::new(StreamInner {
-            _capturer: capturer,
             sc_stream,
-            _delegate: delegate,
+            capturer,
+            delegate,
             playing: false,
         }))
     }
@@ -263,12 +263,27 @@ impl Device {
 }
 
 struct StreamInner {
-    // Keep capturer alive
-    _capturer: Retained<Capturer>,
+    // Release the native stream before its output and delegate.
     sc_stream: Retained<sc::Stream>,
-    // Keep the stop callback alive until after sc_stream is released.
-    _delegate: Retained<delegate::StreamDelegate>,
+    capturer: Retained<Capturer>,
+    delegate: Retained<delegate::StreamDelegate>,
     playing: bool,
+}
+
+impl Drop for StreamInner {
+    fn drop(&mut self) {
+        if self.playing {
+            // Keep the native objects alive until stop completes without blocking their queue.
+            let mut keep_alive = Some((
+                self.sc_stream.retained(),
+                self.capturer.retained(),
+                self.delegate.retained(),
+            ));
+            self.sc_stream.stop_with_ch(move |_| {
+                drop(keep_alive.take());
+            });
+        }
+    }
 }
 
 #[derive(Clone)]
